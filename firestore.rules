@@ -1,0 +1,56 @@
+rules_version = '2';
+
+// Modelo de dados na nuvem (somente usuários Premium sincronizam):
+//   users/{uid}                      -> perfil: { plan: 'free' | 'premium', createdAt, ... }
+//   users/{uid}/items/{id}           -> hábitos, tarefas e eventos
+//   users/{uid}/entries/{id}         -> registros diários (id = itemId_AAAA-MM-DD)
+//   users/{uid}/categories/{id}
+//   users/{uid}/notes/{AAAA-MM-DD}   -> notas do dia
+//   users/{uid}/devices/{token}      -> tokens de push (FCM) por aparelho
+//
+// O campo "plan" NUNCA pode ser alterado pelo cliente. Ele deve ser definido
+// pelo backend (ex.: Cloud Function do pagamento) ou manualmente no console.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+    function isOwner(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+    function planOf(uid) {
+      return get(/databases/$(database)/documents/users/$(uid)).data.get('plan', 'free');
+    }
+    function isPremium(uid) {
+      return planOf(uid) == 'premium';
+    }
+    function syncCollections() {
+      return ['items', 'entries', 'categories', 'notes'];
+    }
+
+    match /users/{uid} {
+      allow read: if isOwner(uid);
+      allow create: if isOwner(uid)
+        && request.resource.data.get('plan', 'free') == 'free';
+      allow update: if isOwner(uid)
+        && request.resource.data.get('plan', 'free') == resource.data.get('plan', 'free');
+      allow delete: if false;
+
+      match /{col}/{docId} {
+        allow read: if isOwner(uid) && col in syncCollections();
+        allow write: if isOwner(uid) && isPremium(uid) && col in syncCollections()
+          && request.resource.data.keys().size() < 60;
+        allow delete: if isOwner(uid) && isPremium(uid) && col in syncCollections();
+      }
+
+      match /devices/{token} {
+        allow read, write: if isOwner(uid);
+      }
+    }
+
+    // Qualquer outro caminho é bloqueado
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
