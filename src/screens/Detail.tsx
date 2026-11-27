@@ -1,5 +1,6 @@
 import {
   Archive,
+  CalendarPlus,
   ArchiveArrowUp,
   CalendarCheck,
   Copy,
@@ -43,6 +44,8 @@ import { MonthCalendar } from '../ui/calendar';
 import { Empty, Header, IconButton, ProgressRing, Tile } from '../ui/components';
 import { colorHex } from '../ui/palette';
 import { DaySheet } from '../ui/sheets';
+import { TapButton } from '../ui/TapButton';
+import { AddToCalendarSheet, canAddToCalendar } from '../ui/AddToCalendar';
 
 export function DetailScreen({ id }: { id: string }) {
   const item = useItem(id);
@@ -53,6 +56,7 @@ export function DetailScreen({ id }: { id: string }) {
   const [month, setMonth] = useState(startOfMonth(today));
   const [dayOpen, setDayOpen] = useState<DateKey | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [calOpen, setCalOpen] = useState(false);
 
   const map = useMemo(() => entriesToMap(entries), [entries]);
   if (item === undefined) return null;
@@ -246,10 +250,20 @@ export function DetailScreen({ id }: { id: string }) {
       )}
 
       <section className="section settings-group" aria-label="Ações">
-        <button
-          type="button"
+        {canAddToCalendar(item) && (
+          <TapButton className="settings-row" onTap={() => setCalOpen(true)}>
+            <Tile icon={CalendarPlus} color="blue" size="sm" />
+            <span className="grow">
+              <span className="t">Adicionar à agenda</span>
+              <span className="d" style={{ display: 'block' }}>
+                Google Agenda, iPhone ou Outlook
+              </span>
+            </span>
+          </TapButton>
+        )}
+        <TapButton
           className="settings-row"
-          onClick={async () => {
+          onTap={async () => {
             await setArchived(item.id, !item.archived);
             toast(item.archived ? 'Restaurado' : 'Arquivado: o histórico continua salvo');
           }}
@@ -261,11 +275,10 @@ export function DetailScreen({ id }: { id: string }) {
               {item.archived ? 'Volta a aparecer nos seus dias' : 'Some das listas, mas mantém o histórico'}
             </span>
           </span>
-        </button>
-        <button
-          type="button"
+        </TapButton>
+        <TapButton
           className="settings-row"
-          onClick={async () => {
+          onTap={async () => {
             const copy = await duplicateItem(item);
             toast('Cópia criada');
             navigate(`/edit/${copy.id}`, { replace: true });
@@ -273,7 +286,7 @@ export function DetailScreen({ id }: { id: string }) {
         >
           <Tile icon={Copy} color="blue" size="sm" />
           <span className="t grow">Duplicar</span>
-        </button>
+        </TapButton>
         {confirmDelete ? (
           <div className="settings-row" role="alert">
             <Tile icon={Trash} color="red" size="sm" />
@@ -283,33 +296,33 @@ export function DetailScreen({ id }: { id: string }) {
                 Isso não pode ser desfeito. Prefira arquivar se quiser guardar o histórico.
               </span>
               <span className="row-flex mt-8">
-                <button type="button" className="btn sm" onClick={() => setConfirmDelete(false)}>
+                <TapButton className="btn sm" onTap={() => setConfirmDelete(false)}>
                   Cancelar
-                </button>
-                <button
-                  type="button"
+                </TapButton>
+                <TapButton
                   className="btn sm danger"
-                  onClick={async () => {
+                  onTap={async () => {
                     await deleteItem(item.id);
                     toast('Excluído');
                     goBack(isHabit ? '/habits' : '/tasks');
                   }}
                 >
                   Excluir
-                </button>
+                </TapButton>
               </span>
             </span>
           </div>
         ) : (
-          <button type="button" className="settings-row" onClick={() => setConfirmDelete(true)}>
+          <TapButton className="settings-row" onTap={() => setConfirmDelete(true)}>
             <Tile icon={Trash} color="red" size="sm" />
             <span className="t grow" style={{ color: 'var(--danger)' }}>
               Excluir
             </span>
-          </button>
+          </TapButton>
         )}
       </section>
 
+      <AddToCalendarSheet item={calOpen ? item : null} onClose={() => setCalOpen(false)} />
       <DaySheet item={dayOpen ? item : null} entry={dayOpen ? map.get(dayOpen) : undefined} date={dayOpen ?? today} onClose={() => setDayOpen(null)} />
     </>
   );

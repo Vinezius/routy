@@ -10,6 +10,8 @@ export interface Settings {
   /** 0 = domingo, 1 = segunda */
   firstDay: 0 | 1;
   showCompleted: boolean;
+  /** mostra os compromissos do Google Agenda na tela Hoje */
+  showGoogleEvents: boolean;
   remindersEnabled: boolean;
   sound: boolean;
   vibration: boolean;
@@ -26,6 +28,7 @@ export const DEFAULT_SETTINGS: Settings = {
   accent: 'teal',
   firstDay: 0,
   showCompleted: true,
+  showGoogleEvents: true,
   remindersEnabled: true,
   sound: true,
   vibration: true,

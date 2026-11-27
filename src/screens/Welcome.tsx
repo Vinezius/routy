@@ -10,7 +10,7 @@ import { isStandalone } from '../features/notify';
 
 const FEATURES = [
   { icon: Flame, color: 'orange', t: 'Hábitos com sequências', d: 'Sim/não, quantidade, tempo ou checklist.' },
-  { icon: Bell, color: 'blue', t: 'Lembretes e alarmes', d: 'No horário certo, com som e vibração.' },
+  { icon: Bell, color: 'blue', t: 'Lembretes', d: 'No horário certo, com mensagens amigáveis.' },
   { icon: Timer, color: 'purple', t: 'Timer integrado', d: 'Cronômetro, regressivo e intervalos.' },
   { icon: ChartColumn, color: 'green', t: 'Estatísticas claras', d: 'Calendário, gráficos e força do hábito.' },
   { icon: HardDrive, color: 'teal', t: 'Privado por padrão', d: 'Seus dados ficam no seu aparelho.' },
@@ -90,6 +90,10 @@ export function WelcomeScreen() {
         <button type="button" className="btn soft lg block" disabled={busy} onClick={() => start(true)}>
           Começar com exemplos
         </button>
+        <p className="tiny muted center">
+          Ao usar o Routy você concorda com os <a href="/termos">Termos de Uso</a> e a{' '}
+          <a href="/privacidade">Política de Privacidade</a>.
+        </p>
       </div>
     </main>
   );

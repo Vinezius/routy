@@ -1,35 +1,102 @@
 {
   "habit": [
-    { "title": "Hora de {name}! 🌱", "body": "Um pequeno passo hoje faz uma grande diferença amanhã." },
-    { "title": "Psiu! {name} te esperando ✨", "body": "Leva só um instante e seu dia já fica mais leve." },
-    { "title": "Bora de {name}? 💚", "body": "Seu eu do futuro vai agradecer por esse carinho." },
-    { "title": "{name}, lembra? 😊", "body": "Constância vale mais que perfeição. Vamos nessa!" }
+    {
+      "title": "Hora de {name}! 🌱",
+      "body": "Um pequeno passo hoje faz uma grande diferença amanhã."
+    },
+    {
+      "title": "Psiu! {name} te esperando ✨",
+      "body": "Leva só um instante e seu dia já fica mais leve."
+    },
+    {
+      "title": "Bora de {name}? 💚",
+      "body": "Seu eu do futuro vai agradecer por esse carinho."
+    },
+    {
+      "title": "{name}, lembra? 😊",
+      "body": "Constância vale mais que perfeição. Vamos nessa!"
+    }
   ],
   "numeric": [
-    { "title": "{name}: bora? 💪", "body": "A meta de hoje é {target}. Cada pouquinho conta!" },
-    { "title": "Passando pra lembrar: {name} 😉", "body": "Hoje são {target}. Você consegue, um de cada vez!" },
-    { "title": "{name} 🎯", "body": "Que tal avançar mais um pouco? Meta de hoje: {target}." }
+    {
+      "title": "{name}: bora? 💪",
+      "body": "A meta de hoje é {target}. Cada pouquinho conta!"
+    },
+    {
+      "title": "Passando pra lembrar: {name} 😉",
+      "body": "Hoje são {target}. Você consegue, um de cada vez!"
+    },
+    {
+      "title": "{name} 🎯",
+      "body": "Que tal avançar mais um pouco? Meta de hoje: {target}."
+    }
   ],
   "timer": [
-    { "title": "⏱️ {name}", "body": "Que tal {target} agora? O timer do Routy te acompanha." },
-    { "title": "Seu momento de {name} chegou 🧘", "body": "Separe {target} só pra você. Vale a pena!" },
-    { "title": "{name}? ⏳", "body": "{target} de foco e pronto: missão cumprida." }
+    {
+      "title": "⏱️ {name}",
+      "body": "Que tal {target} agora? O timer do Routy te acompanha."
+    },
+    {
+      "title": "Seu momento de {name} chegou 🧘",
+      "body": "Separe {target} só pra você. Vale a pena!"
+    },
+    {
+      "title": "{name}? ⏳",
+      "body": "{target} de foco e pronto: missão cumprida."
+    }
   ],
   "checklist": [
-    { "title": "📋 {name}", "body": "Sua listinha está te esperando. Um item de cada vez!" },
-    { "title": "Bora riscar a lista? ✅", "body": "{name} está pronta pra começar." }
+    {
+      "title": "📋 {name}",
+      "body": "Sua listinha está te esperando. Um item de cada vez!"
+    },
+    {
+      "title": "Bora riscar a lista? ✅",
+      "body": "{name} está pronta pra começar."
+    }
   ],
   "task": [
-    { "title": "📝 {name}", "body": "Riscar isso da lista vai ser tão bom!" },
-    { "title": "Lembrete amigo: {name} 🙌", "body": "Resolva agora e fique livre pro resto do dia." },
-    { "title": "Não esquece: {name} 😉", "body": "Toque aqui para abrir o Routy e marcar quando terminar." }
+    {
+      "title": "📝 {name}",
+      "body": "Riscar isso da lista vai ser tão bom!"
+    },
+    {
+      "title": "Lembrete amigo: {name} 🙌",
+      "body": "Resolva agora e fique livre pro resto do dia."
+    },
+    {
+      "title": "Não esquece: {name} 😉",
+      "body": "Toque aqui para abrir o Routy e marcar quando terminar."
+    }
   ],
   "event": [
-    { "title": "📅 {name} às {time}", "body": "Passando pra lembrar. Vai dar tudo certo!" },
-    { "title": "Já está chegando: {name} 🗓️", "body": "Começa às {time}. Bom compromisso!" }
+    {
+      "title": "📅 {name} às {time}",
+      "body": "Passando pra lembrar. Vai dar tudo certo!"
+    },
+    {
+      "title": "Já está chegando: {name} 🗓️",
+      "body": "Começa às {time}. Bom compromisso!"
+    }
   ],
   "alarm": [
-    { "title": "⏰ {name}", "body": "Chegou a hora! Toque para abrir o Routy." },
-    { "title": "⏰ Hora de {name}!", "body": "Seu alarme tocou. Bora lá? 💪" }
+    {
+      "title": "⏰ {name}",
+      "body": "Chegou a hora! Toque para abrir o Routy."
+    },
+    {
+      "title": "⏰ Hora de {name}!",
+      "body": "Seu alarme tocou. Bora lá? 💪"
+    }
+  ],
+  "alarmRepeat": [
+    {
+      "title": "⏰ Ainda dá tempo: {name}",
+      "body": "Marque como feito no Routy para eu parar de insistir 😉"
+    },
+    {
+      "title": "⏰ {name}, última chamada!",
+      "body": "Esse é o último aviso. Bora lá? 💪"
+    }
   ]
 }

@@ -2,6 +2,7 @@ import {
   AlarmClock,
   Bell,
   CalendarDays,
+  CalendarSync,
   ChartColumn,
   Check,
   Cloud,
@@ -61,7 +62,7 @@ export default function App() {
   // nova tela começa do topo
   const routePath = route.split('?')[0];
   useEffect(() => {
-    window.scrollTo({ top: 0 });
+    if (!routePath.startsWith('/settings/')) window.scrollTo({ top: 0 });
   }, [routePath]);
 
   if (locked) return <LockScreen />;
@@ -70,7 +71,10 @@ export default function App() {
   const openMenu = () => setMenu(true);
   const [path, query] = route.split('?');
   const params = new URLSearchParams(query ?? '');
-  const isTab = ['/today', '/habits', '/tasks', '/categories', '/timer'].some((t) => path === t);
+  // telas principais: abrem o menu lateral (sem botão voltar) e mostram a barra inferior
+  const isTab =
+    ['/today', '/habits', '/tasks', '/categories', '/timer', '/stats', '/settings'].some((t) => path === t) ||
+    path.startsWith('/settings/');
 
   let screen: ReactNode;
   let m: Record<string, string> | null;
@@ -79,9 +83,9 @@ export default function App() {
   else if (path === '/tasks') screen = <TasksScreen openMenu={openMenu} />;
   else if (path === '/categories') screen = <CategoriesScreen openMenu={openMenu} />;
   else if (path === '/timer') screen = <TimerScreen openMenu={openMenu} />;
-  else if (path === '/stats') screen = <StatsScreen />;
-  else if ((m = matchRoute('/settings/:section', path))) screen = <SettingsScreen section={m.section} />;
-  else if (path === '/settings') screen = <SettingsScreen />;
+  else if (path === '/stats') screen = <StatsScreen openMenu={openMenu} />;
+  else if ((m = matchRoute('/settings/:section', path))) screen = <SettingsScreen section={m.section} openMenu={openMenu} />;
+  else if (path === '/settings') screen = <SettingsScreen openMenu={openMenu} />;
   else if ((m = matchRoute('/new/:kind', path)))
     screen = (
       <EditorScreen
@@ -104,28 +108,33 @@ export default function App() {
       <BottomNav route={path || '/today'} />
       <Toasts />
       <AlarmOverlay />
-      <Drawer open={menu} onClose={() => setMenu(false)} />
+      <Drawer open={menu} onClose={() => setMenu(false)} route={path} />
     </div>
   );
 }
 
 /* ------------------------------ Menu lateral ------------------------------ */
 
-function Drawer({ open, onClose }: { open: boolean; onClose: () => void }) {
+function Drawer({ open, onClose, route }: { open: boolean; onClose: () => void; route: string }) {
   const [install, setInstall] = useState(false);
   const go = (p: string, replace = false) => {
     onClose();
     navigate(p, { replace });
   };
   const link = (icon: LucideIcon, label: string, to: string, replace = false) => (
-    <button type="button" className="drawer-link" onClick={() => go(to, replace)}>
+    <button
+      type="button"
+      className="drawer-link"
+      aria-current={route === to || (to === '/today' && (route === '' || route === '/')) ? 'page' : undefined}
+      onClick={() => go(to, replace)}
+    >
       <Tile icon={icon} color="var(--accent)" size="sm" />
       {label}
     </button>
   );
   return (
     <>
-    <Sheet open={open} onClose={onClose} variant="drawer">
+    <Sheet open={open} onClose={onClose} variant="drawer" label="Menu">
       <div className="drawer-head">
         <img src="/icons/icon.svg" width="44" height="44" alt="" />
         <div>
@@ -139,14 +148,15 @@ function Drawer({ open, onClose }: { open: boolean; onClose: () => void }) {
         {link(ListChecks, 'Tarefas', '/tasks', true)}
         {link(Shapes, 'Categorias', '/categories', true)}
         {link(Timer, 'Timer', '/timer', true)}
-        {link(ChartColumn, 'Estatísticas', '/stats')}
+        {link(ChartColumn, 'Estatísticas', '/stats', true)}
         <div className="drawer-sep" role="separator" />
-        {link(Palette, 'Aparência', '/settings/appearance')}
-        {link(Bell, 'Lembretes e sons', '/settings/reminders')}
-        {link(Lock, 'Privacidade e bloqueio', '/settings/privacy')}
-        {link(HardDrive, 'Backup e dados', '/settings/backup')}
-        {link(Cloud, 'Nuvem (Premium)', '/settings/cloud')}
-        {link(Info, 'Sobre o Routy', '/settings/about')}
+        {link(Palette, 'Aparência', '/settings/appearance', true)}
+        {link(Bell, 'Lembretes e sons', '/settings/reminders', true)}
+        {link(Lock, 'Privacidade e bloqueio', '/settings/privacy', true)}
+        {link(HardDrive, 'Backup e dados', '/settings/backup', true)}
+        {link(Cloud, 'Nuvem (Premium)', '/settings/cloud', true)}
+        {link(CalendarSync, 'Agenda (Google e outros)', '/settings/calendar', true)}
+        {link(Info, 'Sobre o Routy', '/settings/about', true)}
         {!isStandalone() && (
           <button
             type="button"

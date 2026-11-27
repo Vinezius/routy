@@ -4,14 +4,16 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
 import { requestPersistentStorage } from './db/db';
-import { ensureSeed } from './db/repo';
+import { ensureSeed, migrateAlarmsToNotifications } from './db/repo';
 import { applyTheme, settingsStore } from './lib/settings';
 import { navigate } from './lib/router';
 import { initCloud } from './sync/cloud';
 
 applyTheme();
+// No iPhone, o estado :active (retorno visual do toque) só funciona com um ouvinte de toque na página.
+document.addEventListener('touchstart', () => undefined, { passive: true });
 
-void ensureSeed();
+void ensureSeed().then(migrateAlarmsToNotifications);
 if (settingsStore.get().onboarded) void requestPersistentStorage();
 void initCloud();
 

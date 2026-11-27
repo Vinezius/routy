@@ -1,6 +1,6 @@
 import {
-  AlarmClock,
   Bell,
+  BellRing,
   CalendarDays,
   CalendarRange,
   Check,
@@ -23,8 +23,10 @@ import { useCategories, useItem } from '../db/hooks';
 import { newItem, saveItem } from '../db/repo';
 import type { Evaluation, Frequency, GoalOp, Item, ItemKind, Priority, Reminder } from '../db/types';
 import { toast } from '../features/feedback';
-import { type NotifySupport, notifySupport, requestNotifyPermission } from '../features/notify';
-import { todayKey, weekdayInitials } from '../lib/dates';
+import { isIOS, isStandalone, type NotifySupport, notifySupport, requestNotifyPermission } from '../features/notify';
+import { enablePush, useCloud } from '../sync/cloud';
+import { nowMinutes, relativeLabel, timeToMinutes, todayKey, weekdayInitials } from '../lib/dates';
+import { isScheduled } from '../domain/schedule';
 import { goBack } from '../lib/router';
 import { useSettings } from '../lib/settings';
 import { uid } from '../lib/store';
@@ -72,6 +74,8 @@ function EditorForm({ initial, isNew }: { initial: Item; isNew: boolean }) {
   const [pickIcon, setPickIcon] = useState(false);
   const [hasEnd, setHasEnd] = useState(!!initial.endDate);
   const [notify, setNotify] = useState<NotifySupport>(notifySupport());
+  const [pushBusy, setPushBusy] = useState(false);
+  const cloud = useCloud();
   const categories = useCategories();
   const { firstDay } = useSettings();
   const set = (p: Partial<Item>) => setD((x) => ({ ...x, ...p }));
@@ -133,6 +137,7 @@ function EditorForm({ initial, isNew }: { initial: Item; isNew: boolean }) {
       description: d.description?.trim(),
       endDate: hasEnd && f.type !== 'once' ? d.endDate || null : null,
       checklist: d.evaluation === 'checklist' ? (d.checklist ?? []).filter((c) => c.text.trim()) : d.checklist,
+      reminders: d.reminders.map((r) => ({ ...r, mode: 'notification' as const })),
       goal: d.evaluation === 'numeric' || d.evaluation === 'timer' ? d.goal : undefined,
     };
     await saveItem(clean);
@@ -141,7 +146,7 @@ function EditorForm({ initial, isNew }: { initial: Item; isNew: boolean }) {
   };
 
   const addReminder = async () => {
-    const r: Reminder = { id: uid(), time: d.time || '08:00', mode: 'notification' };
+    const r: Reminder = { id: uid(), time: d.time || suggestedReminderTime(d), mode: 'notification' };
     set({ reminders: [...d.reminders, r] });
     if (notify === 'default') setNotify(await requestNotifyPermission());
   };
@@ -493,21 +498,50 @@ function EditorForm({ initial, isNew }: { initial: Item; isNew: boolean }) {
                 />
                 <IconButton icon={Trash} label={`Remover lembrete ${i + 1}`} onClick={() => set({ reminders: d.reminders.filter((x) => x.id !== r.id) })} />
               </div>
-              <Segmented<Reminder['mode']>
-                label={`Tipo do lembrete ${i + 1}`}
-                value={r.mode}
-                onChange={(mode) => updReminder(r.id, { mode })}
-                options={[
-                  { value: 'notification', label: 'Notificação', icon: Bell },
-                  { value: 'alarm', label: 'Alarme', icon: AlarmClock },
-                ]}
-              />
+              {/* Modo "alarme" fica oculto por enquanto: no iPhone a web não consegue tocar como despertador. */}
+              <span className="tiny muted" aria-live="polite">
+                {reminderHint(d, r.time)}
+              </span>
             </div>
           ))}
           <button type="button" className="btn soft" onClick={addReminder}>
             <Plus size={18} aria-hidden="true" /> Adicionar lembrete
           </button>
-          {d.reminders.length > 0 && notify !== 'granted' && (
+          {d.reminders.length > 0 && cloud.status === 'signedIn' && cloud.plan === 'premium' && !cloud.pushEnabled && (
+            <div className="notice small">
+              <BellRing size={18} aria-hidden="true" />
+              <div className="grow">
+                {isIOS() && !isStandalone()
+                  ? 'Para receber este aviso com o Routy fechado, instale o app na Tela de Início e ative os lembretes por lá.'
+                  : 'Para receber este aviso mesmo com o Routy fechado, ative os lembretes da nuvem neste aparelho.'}
+                {!(isIOS() && !isStandalone()) && (
+                  <button
+                    type="button"
+                    className="btn sm primary mt-8"
+                    disabled={pushBusy}
+                    onClick={async () => {
+                      setPushBusy(true);
+                      try {
+                        await enablePush();
+                        setNotify(notifySupport());
+                        toast('Prontinho! Vou te lembrar mesmo com o app fechado 🔔');
+                      } catch (e) {
+                        toast((e as Error).message);
+                      } finally {
+                        setPushBusy(false);
+                      }
+                    }}
+                  >
+                    <BellRing size={16} aria-hidden="true" /> Ativar agora
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+          {d.reminders.length > 0 && !(cloud.status === 'signedIn' && cloud.plan === 'premium') && (
+            <p className="tiny muted">Os avisos aparecem com o Routy aberto ou em uso recente. Com o app fechado, só no Premium.</p>
+          )}
+          {d.reminders.length > 0 && notify !== 'granted' && !(cloud.plan === 'premium' && !cloud.pushEnabled) && (
             <div className="notice warn small">
               <Bell size={18} aria-hidden="true" />
               <div className="grow">
@@ -565,4 +599,23 @@ function EditorForm({ initial, isNew }: { initial: Item; isNew: boolean }) {
       />
     </>
   );
+}
+
+/** "Hoje, daqui a 2 h 5 min": ajuda a perceber na hora um horário escolhido errado. */
+function reminderHint(item: Item, time: string): string {
+  const today = todayKey();
+  const fmt = (m: number) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`);
+  if (item.frequency.type === 'once' && item.startDate > today) return `${relativeLabel(item.startDate, today)} às ${time}`;
+  if (!isScheduled(item, today)) return `Às ${time}, nos dias programados`;
+  const diff = timeToMinutes(time) - nowMinutes();
+  if (diff > 0) return `Hoje, daqui a ${fmt(diff)}`;
+  if (diff === 0) return 'Agora mesmo';
+  return item.frequency.type === 'once' ? 'Esse horário de hoje já passou' : `Hoje já passou · próximo: ${time} no próximo dia programado`;
+}
+
+/** Sem horário definido: hoje sugere daqui a ~5 min (arredondado); nos outros casos, 08:00. */
+function suggestedReminderTime(item: Item): string {
+  if (item.kind === 'habit' || item.startDate !== todayKey()) return '08:00';
+  const m = Math.min(23 * 60 + 55, Math.ceil((nowMinutes() + 5) / 5) * 5);
+  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 }

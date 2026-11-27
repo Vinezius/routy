@@ -3,7 +3,8 @@ import { db } from '../db/db';
 import { addTime } from '../db/repo';
 import { formatDuration, todayKey } from '../lib/dates';
 import { settingsStore } from '../lib/settings';
-import { createStore, safeStorage, useStore } from '../lib/store';
+import { createStore, safeStorage, uid, useStore } from '../lib/store';
+import { cancelTimerPush, scheduleTimerPush, type TimerPushEvent } from '../sync/cloud';
 import { playChime, playDone, toast, vibrate } from './feedback';
 import { showSystemNotification } from './notify';
 
@@ -25,6 +26,10 @@ export interface TimerState {
   laps: number[];
   /** fase anunciada por último (para tocar som só na transição) */
   lastPhaseKey: string | null;
+  /** id do agendamento na nuvem (avisos com o app fechado) */
+  pushRunId?: string | null;
+  /** avisos deste timer estão agendados na nuvem */
+  pushScheduled?: boolean;
 }
 
 const KEY = 'routy.timer';
@@ -41,6 +46,8 @@ const DEFAULT: TimerState = {
   finished: false,
   laps: [],
   lastPhaseKey: null,
+  pushRunId: null,
+  pushScheduled: false,
 };
 
 export const timerStore = createStore<TimerState>(safeStorage.get(KEY, DEFAULT));
@@ -97,15 +104,60 @@ export function startTimer() {
   const s = timerStore.get();
   if (s.running) return;
   if (s.finished) resetTimer();
-  patch({ running: true, startedAt: Date.now(), finished: false });
+  const runId = uid();
+  patch({ running: true, startedAt: Date.now(), finished: false, pushRunId: runId, pushScheduled: false });
+  void scheduleTimerPush(runId, timerEvents(timerStore.get())).then((ok) => {
+    if (ok && timerStore.get().pushRunId === runId) patch({ pushScheduled: true });
+  });
+}
+function cancelPush() {
+  const id = timerStore.get().pushRunId;
+  if (id) void cancelTimerPush(id);
+  patch({ pushRunId: null, pushScheduled: false });
 }
 export function pauseTimer() {
   const s = timerStore.get();
   if (!s.running) return;
+  cancelPush();
   patch({ running: false, elapsedBefore: elapsedMs(s), startedAt: null });
 }
 export function resetTimer() {
+  cancelPush();
   patch({ running: false, startedAt: null, elapsedBefore: 0, finished: false, laps: [], lastPhaseKey: null });
+}
+
+/* -------------------- Avisos do timer (textos amigáveis) ------------------- */
+
+const short = (sec: number) => formatDuration(sec, { compact: true });
+
+export function timerEndMessage(s: TimerState): { title: string; body: string } {
+  if (s.mode === 'intervals') return { title: '🎉 Intervalos concluídos!', body: 'Mandou bem! Agora é hora de descansar de verdade.' };
+  return {
+    title: '⏰ Tempo esgotado!',
+    body: s.linkedItemId ? 'Toque para abrir o Routy e registrar o tempo no seu hábito.' : `Seu timer de ${short(s.countdownSec)} terminou. Bom trabalho! 🎉`,
+  };
+}
+
+/** Todos os avisos que ainda vão acontecer neste timer, em horário absoluto. */
+export function timerEvents(s: TimerState, now = Date.now()): TimerPushEvent[] {
+  const start = now - elapsedMs(s, now);
+  const out: TimerPushEvent[] = [];
+  if (s.mode === 'countdown') {
+    out.push({ at: start + s.countdownSec * 1000, ...timerEndMessage(s), alarm: true });
+  } else if (s.mode === 'intervals') {
+    let t = start;
+    for (let r = 1; r <= s.rounds; r++) {
+      t += s.workSec * 1000;
+      if (r === s.rounds) {
+        out.push({ at: t, ...timerEndMessage(s), alarm: true });
+        break;
+      }
+      out.push({ at: t, title: '☕ Hora do descanso', body: `Rodada ${r} concluída. Respira um pouquinho 😌` });
+      t += s.restSec * 1000;
+      out.push({ at: t, title: `🎯 Rodada ${r + 1} de ${s.rounds}: foco!`, body: 'Bora, você consegue! 💪' });
+    }
+  }
+  return out.filter((e) => e.at > now).slice(0, 40);
 }
 export function lap() {
   const s = timerStore.get();
@@ -136,10 +188,12 @@ export async function logToLinkedItem(): Promise<boolean> {
 function finish(label: string) {
   const s = timerStore.get();
   const total = s.mode === 'countdown' ? s.countdownSec * 1000 : intervalsTotalSec(s) * 1000;
-  patch({ running: false, startedAt: null, elapsedBefore: total, finished: true });
+  const msg = timerEndMessage(s);
+  // o aviso da nuvem (se houver) usa a mesma tag: o sistema mostra um só
+  patch({ running: false, startedAt: null, elapsedBefore: total, finished: true, pushRunId: null, pushScheduled: false });
   playChime();
   vibrate([300, 120, 300, 120, 300]);
-  void showSystemNotification('Routy · Timer', { body: label, tag: 'routy-timer', url: '/#/timer' });
+  void showSystemNotification(msg.title, { body: msg.body, tag: 'routy-timer', url: '/#/timer' });
   toast(label);
   if (s.linkedItemId) void logToLinkedItem();
 }

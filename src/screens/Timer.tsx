@@ -18,9 +18,12 @@ import {
 } from '../features/timer';
 import { unlockAudio } from '../features/feedback';
 import { formatDuration } from '../lib/dates';
+import { useCloud } from '../sync/cloud';
 import { Field, Header, IconButton, Segmented, Stepper } from '../ui/components';
 
-const COUNTDOWN_PRESETS = [5, 10, 15, 25, 30, 45, 60];
+/** em segundos */
+const COUNTDOWN_PRESETS = [30, 60, 5 * 60, 10 * 60, 15 * 60, 25 * 60, 30 * 60, 45 * 60, 60 * 60];
+const presetLabel = (sec: number) => (sec < 60 ? `${sec} s` : `${sec / 60} min`);
 const INTERVAL_PRESETS = [
   { label: 'Pomodoro 25/5', work: 25 * 60, rest: 5 * 60, rounds: 4 },
   { label: 'Foco 50/10', work: 50 * 60, rest: 10 * 60, rounds: 3 },
@@ -29,6 +32,7 @@ const INTERVAL_PRESETS = [
 
 export function TimerScreen({ openMenu }: { openMenu: () => void }) {
   const s = useTimer();
+  const cloud = useCloud();
   useTick(s.running, 200);
   const items = useItems();
   const linkable = (items ?? []).filter((i) => !i.archived && i.evaluation === 'timer');
@@ -137,6 +141,18 @@ export function TimerScreen({ openMenu }: { openMenu: () => void }) {
         )}
       </div>
 
+      {s.mode !== 'stopwatch' && (
+        <p className="tiny muted center" style={{ margin: '0 8px 8px' }} aria-live="polite">
+          {s.running && s.pushScheduled
+            ? '🔔 Aviso agendado: chega na hora certa mesmo com o app fechado.'
+            : cloud.user && cloud.plan === 'premium' && cloud.pushEnabled
+              ? 'Ao iniciar, o aviso do fim fica agendado na nuvem.'
+              : cloud.user && cloud.plan === 'premium'
+                ? 'Para ser avisado com o app fechado, ative “Lembretes com o app fechado” em Configurações.'
+                : 'Deixe o Routy aberto para ouvir o fim do timer.'}
+        </p>
+      )}
+
       {s.mode === 'stopwatch' && linked && !s.running && el > 0 && (
         <button
           type="button"
@@ -168,9 +184,9 @@ export function TimerScreen({ openMenu }: { openMenu: () => void }) {
       {s.mode === 'countdown' && idle && (
         <section className="section form-card" aria-label="Configurar contagem regressiva">
           <div className="presets" role="group" aria-label="Atalhos de tempo">
-            {COUNTDOWN_PRESETS.map((m) => (
-              <button key={m} type="button" className="chip" aria-pressed={s.countdownSec === m * 60} onClick={() => configure({ countdownSec: m * 60 })}>
-                {m} min
+            {COUNTDOWN_PRESETS.map((sec) => (
+              <button key={sec} type="button" className="chip" aria-pressed={s.countdownSec === sec} onClick={() => configure({ countdownSec: sec })}>
+                {presetLabel(sec)}
               </button>
             ))}
           </div>
@@ -178,10 +194,21 @@ export function TimerScreen({ openMenu }: { openMenu: () => void }) {
             <Stepper
               id="cd-min"
               label="minutos"
-              value={Math.round(s.countdownSec / 60)}
-              min={1}
+              value={Math.floor(s.countdownSec / 60)}
+              min={0}
               max={600}
-              onChange={(m) => configure({ countdownSec: Math.max(1, Math.round(m)) * 60 })}
+              onChange={(m) => configure({ countdownSec: Math.max(1, Math.round(m) * 60 + (s.countdownSec % 60)) })}
+            />
+          </Field>
+          <Field label="Segundos" htmlFor="cd-sec">
+            <Stepper
+              id="cd-sec"
+              label="segundos"
+              value={s.countdownSec % 60}
+              min={0}
+              max={59}
+              step={5}
+              onChange={(sec) => configure({ countdownSec: Math.max(1, Math.floor(s.countdownSec / 60) * 60 + Math.round(sec)) })}
             />
           </Field>
         </section>

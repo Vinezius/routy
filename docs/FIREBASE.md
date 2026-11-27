@@ -91,3 +91,20 @@ Authentication → Configurações → Domínios autorizados.
 | SQL / código aberto | ❌ | ✅ |
 
 Para um app de hábitos com backup e lembretes, o Firebase cobre tudo num lugar só.
+
+## 6. Integração com agendas
+
+| | Quem pode | Como funciona |
+|---|---|---|
+| **Adicionar à agenda** | todos | Botão nas opções do item: abre o Google Agenda preenchido ou baixa um `.ics` (iPhone/Outlook). Cópia avulsa. |
+| **Link de assinatura** | Premium | `calendarFeed` gera um token secreto (`calendarFeeds/{token}`); `calendarIcs` serve `https://routy-habitos.web.app/agenda/<token>.ics`. O Google atualiza assinaturas a cada algumas horas; o iPhone, bem mais rápido. |
+| **Google Agenda conectado** | Premium | OAuth com `calendar.app.created` (só a agenda "Routy" criada pelo app) + `calendar.events.readonly`. `syncItemToGoogle` (gatilho do Firestore) mantém a agenda "Routy" igual aos itens; `googleCalendarEvents` mostra os compromissos da agenda principal na tela Hoje. |
+
+- O conversor de itens (ICS, link do Google, evento da API) fica em `functions/shared/calendar.js`, usado pelo app e pelas funções (`npm test` em `functions/`).
+- Os lembretes **não** viram alarmes da agenda: o Routy já avisa, então não há aviso duplicado.
+- Segredo do cliente OAuth: Secret Manager (`GOOGLE_OAUTH_SECRET`). O ID do cliente fica em `functions/.env.<projeto>` (fora do Git).
+- Tokens do Google: `privateTokens/{uid}` (as regras bloqueiam o acesso pelo app).
+- Leitura das agendas: com `calendar.calendarlist.readonly` o Hoje mostra todas as agendas visíveis; sem ela, só a principal.
+- O cliente OAuth precisa ter o endereço de retorno `https://routy-habitos.web.app/calendar/callback` cadastrado
+  (Google Auth Platform → Clientes → "Web client (auto created by Google Service)").
+- App não verificado pelo Google: até 100 pessoas, com o aviso "O Google não verificou este app" no consentimento.

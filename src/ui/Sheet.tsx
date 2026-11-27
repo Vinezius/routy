@@ -9,6 +9,8 @@ interface SheetProps {
   /** "sheet" sobe de baixo (celular) / centraliza (desktop); "drawer" abre pela esquerda */
   variant?: 'sheet' | 'drawer';
   hideHeader?: boolean;
+  /** nome acessível quando não há título visível (ex.: menu lateral) */
+  label?: string;
 }
 
 /**
@@ -20,7 +22,7 @@ export function Sheet({ open, ...rest }: SheetProps) {
   return <SheetInner {...rest} />;
 }
 
-function SheetInner({ onClose, title, children, variant = 'sheet', hideHeader }: Omit<SheetProps, 'open'>) {
+function SheetInner({ onClose, title, children, variant = 'sheet', hideHeader, label }: Omit<SheetProps, 'open'>) {
   const ref = useRef<HTMLDialogElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -31,6 +33,9 @@ function SheetInner({ onClose, title, children, variant = 'sheet', hideHeader }:
     if (!d) return;
     const prev = document.activeElement as HTMLElement | null;
     if (!d.open) d.showModal();
+    // Foco no próprio diálogo: leitores de tela anunciam o título e nenhum item
+    // aparece "selecionado" sem a pessoa ter escolhido. Tab continua navegando normalmente.
+    d.focus({ preventScroll: true });
     const onCancel = (e: Event) => {
       e.preventDefault();
       closeRef.current();
@@ -47,6 +52,8 @@ function SheetInner({ onClose, title, children, variant = 'sheet', hideHeader }:
     <dialog
       ref={ref}
       className={variant}
+      tabIndex={-1}
+      aria-label={title ? undefined : label}
       aria-labelledby={title ? titleId : undefined}
       onClick={(e) => {
         if (e.target === ref.current) closeRef.current();

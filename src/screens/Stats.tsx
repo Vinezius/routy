@@ -1,4 +1,4 @@
-import { CalendarCheck, Flame, Percent, Sparkles, Star, Trophy } from 'lucide-react';
+import { CalendarCheck, Flame, Menu, Percent, Sparkles, Star, Trophy } from 'lucide-react';
 import { type CSSProperties, useMemo, useState } from 'react';
 import { useItems } from '../db/hooks';
 import type { Item } from '../db/types';
@@ -7,13 +7,13 @@ import { type DateKey, addDays, dayMonth, fullDate, startOfWeek, weekdayShort } 
 import { navigate } from '../lib/router';
 import { useSettings } from '../lib/settings';
 import { useToday } from '../lib/useToday';
-import { Empty, Header, Segmented, Tile } from '../ui/components';
+import { Empty, Header, IconButton, Segmented, Tile } from '../ui/components';
 import { colorHex } from '../ui/palette';
 import { useEntryIndex } from './Today';
 
 type Range = 7 | 30;
 
-export function StatsScreen() {
+export function StatsScreen({ openMenu }: { openMenu: () => void }) {
   const today = useToday();
   const { firstDay } = useSettings();
   const items = useItems();
@@ -55,7 +55,7 @@ export function StatsScreen() {
   if (items && items.length === 0) {
     return (
       <>
-        <Header title="Estatísticas" back="/today" />
+        <Header title="Estatísticas" left={<IconButton icon={Menu} label="Abrir menu" onClick={openMenu} />} />
         <Empty icon={Sparkles} title="Sem dados ainda" text="Crie hábitos e marque seus dias para ver sua evolução aqui." />
       </>
     );
@@ -63,7 +63,7 @@ export function StatsScreen() {
 
   return (
     <>
-      <Header title="Estatísticas" back="/today" />
+      <Header title="Estatísticas" left={<IconButton icon={Menu} label="Abrir menu" onClick={openMenu} />} />
       <Segmented<Range>
         label="Período"
         value={range}

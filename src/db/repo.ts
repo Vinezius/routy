@@ -20,6 +20,16 @@ export async function ensureSeed() {
   if (count === 0) await db.categories.bulkPut(defaultCategories());
 }
 
+/** O modo "alarme" saiu de cena por enquanto: lembretes antigos viram notificação. */
+export async function migrateAlarmsToNotifications() {
+  const items = await db.items.filter((i) => !!i.reminders?.some((r) => r.mode === 'alarm')).toArray();
+  if (!items.length) return;
+  await db.items.bulkPut(
+    items.map((i) => stamp({ ...i, reminders: i.reminders.map((r) => ({ ...r, mode: 'notification' as const })) })),
+  );
+  changed();
+}
+
 /* ------------------------------ Itens ------------------------------ */
 
 export function newItem(kind: ItemKind, patch: Partial<Item> = {}): Item {

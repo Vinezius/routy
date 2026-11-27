@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildMessage, entryDate, isClosed, isScheduled, localNow } from './lib.js';
+import { buildMessage, entryDate, isClosed, isScheduled, localNow, reminderRepeat } from './lib.js';
 
 test('hora local em São Paulo (UTC-3)', () => {
   const r = localNow(new Date('2026-11-28T11:00:00Z'), 'America/Sao_Paulo');
@@ -59,4 +59,21 @@ test('mensagens amigáveis preenchem nome e meta', () => {
     const t = buildMessage({ name: 'Ler', kind: 'habit', evaluation: 'timer', goal: { op: 'atLeast', target: 20 } }, {}, v);
     assert.doesNotMatch(t.title + t.body, /\{|\}/);
   }
+});
+
+test('alarme insiste 3 vezes; aviso comum só 1', () => {
+  const alarm = { time: '15:35', mode: 'alarm' };
+  assert.equal(reminderRepeat(alarm, '15:34'), -1);
+  assert.equal(reminderRepeat(alarm, '15:35'), 0);
+  assert.equal(reminderRepeat(alarm, '15:36'), 1);
+  assert.equal(reminderRepeat(alarm, '15:37'), 2);
+  assert.equal(reminderRepeat(alarm, '15:38'), -1);
+  assert.equal(reminderRepeat({ time: '23:59', mode: 'alarm' }, '00:01'), 2);
+  const note = { time: '15:35', mode: 'notification' };
+  assert.equal(reminderRepeat(note, '15:35'), 0);
+  assert.equal(reminderRepeat(note, '15:36'), -1);
+  const again = buildMessage({ name: 'Remédio', kind: 'habit', evaluation: 'boolean' }, alarm, () => 0, 1);
+  assert.equal(again.title, '⏰ Ainda dá tempo: Remédio');
+  const last = buildMessage({ name: 'Remédio', kind: 'habit', evaluation: 'boolean' }, alarm, () => 0, 2);
+  assert.equal(last.title, '⏰ Remédio, última chamada!');
 });

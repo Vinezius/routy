@@ -21,6 +21,7 @@ import { ItemRow } from '../ui/ItemRow';
 import { colorHex } from '../ui/palette';
 import { DaySheet, IconColorSheet, NewItemSheet } from '../ui/sheets';
 import { Sheet } from '../ui/Sheet';
+import { TapButton } from '../ui/TapButton';
 import { entryDateFor, useEntryIndex } from './Today';
 
 /* =============================== Hábitos =============================== */
@@ -393,26 +394,25 @@ function CategoryForm({ category, items, isNew, onClose }: { category: Category;
               <b>Excluir “{category.name}”?</b>
               <p className="small">Os itens desta categoria continuam existindo, só ficam sem categoria.</p>
               <div className="row-flex mt-8">
-                <button type="button" className="btn sm" onClick={() => setConfirm(false)}>
+                <TapButton className="btn sm" onTap={() => setConfirm(false)}>
                   Cancelar
-                </button>
-                <button
-                  type="button"
+                </TapButton>
+                <TapButton
                   className="btn sm danger"
-                  onClick={async () => {
+                  onTap={async () => {
                     await deleteCategory(category.id);
                     onClose();
                   }}
                 >
                   Excluir
-                </button>
+                </TapButton>
               </div>
             </div>
           </div>
         ) : (
-          <button type="button" className="btn ghost block" style={{ color: 'var(--danger)' }} onClick={() => setConfirm(true)}>
+          <TapButton className="btn ghost block" style={{ color: 'var(--danger)' }} onTap={() => setConfirm(true)}>
             <Trash size={18} aria-hidden="true" /> Excluir categoria
-          </button>
+          </TapButton>
         ))}
       <IconColorSheet
         open={pick}

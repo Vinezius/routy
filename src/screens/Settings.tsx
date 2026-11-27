@@ -13,12 +13,17 @@ import {
   HardDrive,
   Info,
   Lock,
+  Menu,
+  ShieldCheck,
+  FileText,
+  Code,
   LogIn,
   LogOut,
   Monitor,
   Moon,
   Palette,
   RefreshCw,
+  Send,
   Smartphone,
   Sun,
   Timer,
@@ -49,21 +54,24 @@ import {
   refreshPlan,
   enablePush,
   disablePush,
+  sendTestPush,
   setAutoSync,
   signInWithGoogle,
   signOutCloud,
   syncNow,
   useCloud,
 } from '../sync/cloud';
-import { Header, Segmented, SwitchRow, Tile } from '../ui/components';
+import { Header, IconButton, Segmented, SwitchRow, Tile } from '../ui/components';
 import { Sheet } from '../ui/Sheet';
 import { PinPad } from './Lock';
 import { InstallGuide } from '../ui/Install';
+import { TapButton } from '../ui/TapButton';
+import { AgendaSettings } from '../ui/AgendaSettings';
 
 const fmtDateTime = (ms: number) =>
   new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }).format(ms);
 
-export function SettingsScreen({ section }: { section?: string }) {
+export function SettingsScreen({ section, openMenu }: { section?: string; openMenu: () => void }) {
   const s = useSettings();
   const lock = useLockConfig();
   const cloud = useCloud();
@@ -74,6 +82,7 @@ export function SettingsScreen({ section }: { section?: string }) {
   const [importMode, setImportMode] = useState<'merge' | 'replace'>('merge');
   const [confirmWipe, setConfirmWipe] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
+  const [testing, setTesting] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -82,14 +91,22 @@ export function SettingsScreen({ section }: { section?: string }) {
   }, []);
 
   useEffect(() => {
-    if (section) document.getElementById(`sec-${section}`)?.scrollIntoView({ block: 'start' });
+    if (!section) return;
+    // rola direto (sem animação, que pode ser interrompida) e confere de novo após o layout assentar
+    const go = () => document.getElementById(`sec-${section}`)?.scrollIntoView({ block: 'start' });
+    const t1 = setTimeout(go, 50);
+    const t2 = setTimeout(go, 400);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
   }, [section]);
 
   const backupAge = s.lastBackupAt ? Math.floor((Date.now() - s.lastBackupAt) / 86400000) : null;
 
   return (
     <>
-      <Header title="Configurações" back="/today" />
+      <Header title="Configurações" left={<IconButton icon={Menu} label="Abrir menu" onClick={openMenu} />} />
 
       {/* ------------------------- Aparência ------------------------- */}
       <section className="section" id="sec-appearance" aria-labelledby="h-appearance">
@@ -163,7 +180,7 @@ export function SettingsScreen({ section }: { section?: string }) {
             checked={s.remindersEnabled}
             onChange={(remindersEnabled) => updateSettings({ remindersEnabled })}
             label="Lembretes"
-            description="Avisos e alarmes nos horários definidos em cada item"
+            description="Avisos nos horários definidos em cada item"
             icon={Bell}
             color="orange"
           />
@@ -456,6 +473,43 @@ export function SettingsScreen({ section }: { section?: string }) {
                     icon={Bell}
                     color="orange"
                   />
+                  {cloud.pushError && (
+                    <div className="settings-row" role="alert">
+                      <span className="small" style={{ color: 'var(--danger)' }}>
+                        {cloud.pushError}
+                      </span>
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    className="settings-row"
+                    disabled={testing}
+                    onClick={async () => {
+                      setTesting(true);
+                      try {
+                        const r = await sendTestPush();
+                        toast(
+                          r.devices === 0
+                            ? 'Nenhum aparelho com lembretes ativos. Ligue a opção acima primeiro.'
+                            : r.sent > 0
+                              ? 'Notificação de teste enviada! Deve chegar em alguns segundos 📬'
+                              : 'Não consegui entregar. Desligue e ligue a opção acima de novo.',
+                        );
+                      } catch (e) {
+                        toast((e as Error).message || 'Não foi possível enviar o teste agora.');
+                      } finally {
+                        setTesting(false);
+                      }
+                    }}
+                  >
+                    <Tile icon={Send} color="blue" size="sm" />
+                    <span className="grow">
+                      <span className="t">{testing ? 'Enviando…' : 'Enviar notificação de teste'}</span>
+                      <span className="d" style={{ display: 'block' }}>
+                        Chega em segundos. Dica: saia do app logo depois de tocar.
+                      </span>
+                    </span>
+                  </button>
                 </>
               )}
               <button type="button" className="settings-row" onClick={() => void signOutCloud()}>
@@ -470,6 +524,17 @@ export function SettingsScreen({ section }: { section?: string }) {
             {cloud.error}
           </p>
         )}
+      </section>
+
+      {/* --------------------------- Agenda --------------------------- */}
+      <section className="section" id="sec-calendar" aria-labelledby="h-calendar">
+        <h2 className="section-title" id="h-calendar">
+          <span>Agenda</span>
+          <span className="badge gold">
+            <Crown size={13} aria-hidden="true" /> Premium
+          </span>
+        </h2>
+        <AgendaSettings />
       </section>
 
       {/* -------------------------- Instalar ------------------------- */}
@@ -499,30 +564,29 @@ export function SettingsScreen({ section }: { section?: string }) {
                   Hábitos, tarefas, registros e notas serão apagados e isso não pode ser desfeito. Exporte um backup antes.
                 </span>
                 <span className="row-flex mt-8">
-                  <button type="button" className="btn sm" onClick={() => setConfirmWipe(false)}>
+                  <TapButton className="btn sm" onTap={() => setConfirmWipe(false)}>
                     Cancelar
-                  </button>
-                  <button
-                    type="button"
+                  </TapButton>
+                  <TapButton
                     className="btn sm danger"
-                    onClick={async () => {
+                    onTap={async () => {
                       await wipeAllData();
                       setConfirmWipe(false);
                       toast('Dados apagados');
                     }}
                   >
                     Apagar tudo
-                  </button>
+                  </TapButton>
                 </span>
               </span>
             </div>
           ) : (
-            <button type="button" className="settings-row" onClick={() => setConfirmWipe(true)}>
+            <TapButton className="settings-row" onTap={() => setConfirmWipe(true)}>
               <Tile icon={Trash} color="red" size="sm" />
               <span className="t grow" style={{ color: 'var(--danger)' }}>
                 Apagar todos os dados
               </span>
-            </button>
+            </TapButton>
           )}
         </div>
       </section>
@@ -542,6 +606,23 @@ export function SettingsScreen({ section }: { section?: string }) {
               </span>
             </span>
           </div>
+          <a className="settings-row" href="/privacidade">
+            <Tile icon={ShieldCheck} color="teal" size="sm" />
+            <span className="t grow">Política de Privacidade</span>
+          </a>
+          <a className="settings-row" href="/termos">
+            <Tile icon={FileText} color="slate" size="sm" />
+            <span className="t grow">Termos de Uso</span>
+          </a>
+          <a className="settings-row" href="https://github.com/Vinezius/routy" target="_blank" rel="noopener">
+            <Tile icon={Code} color="indigo" size="sm" />
+            <span className="grow">
+              <span className="t">Código aberto no GitHub</span>
+              <span className="d" style={{ display: 'block' }}>
+                Projeto de estudo das capacidades do Claude, para uso pessoal e de amigos
+              </span>
+            </span>
+          </a>
         </div>
       </section>
 

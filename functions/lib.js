@@ -46,6 +46,26 @@ export function localNow(now, tz) {
   return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}` };
 }
 
+/* ----------------------------- Lembretes --------------------------- */
+
+/** Alarme com o app fechado: avisa até 3 vezes, uma por minuto, até a pessoa concluir. */
+export const ALARM_REPEATS = 3;
+
+const toMin = (t) => {
+  const [h, m] = t.split(':').map(Number);
+  return h * 60 + m;
+};
+
+/**
+ * Qual aviso deste lembrete cai no horário local informado:
+ * 0 = no horário; 1 e 2 = repetições do alarme; -1 = nenhum.
+ */
+export function reminderRepeat(reminder, localTime) {
+  const diff = (toMin(localTime) - toMin(reminder.time) + 1440) % 1440;
+  const max = reminder.mode === 'alarm' ? ALARM_REPEATS : 1;
+  return diff < max ? diff : -1;
+}
+
 /* ------------------------------ Agenda ----------------------------- */
 
 export function isScheduled(item, date) {
@@ -116,15 +136,15 @@ function targetText(item) {
   return g.op === 'atMost' ? `no máximo ${amount}` : amount;
 }
 
-function pool(item, reminder) {
-  if (reminder?.mode === 'alarm') return MESSAGES.alarm;
+function pool(item, reminder, repeat = 0) {
+  if (reminder?.mode === 'alarm') return repeat > 0 ? [MESSAGES.alarmRepeat[Math.min(repeat, MESSAGES.alarmRepeat.length) - 1]] : MESSAGES.alarm;
   if (item.kind === 'event') return MESSAGES.event;
   if (item.kind === 'task') return item.evaluation === 'checklist' ? MESSAGES.checklist : MESSAGES.task;
   return MESSAGES[item.evaluation] ?? MESSAGES.habit;
 }
 
-export function buildMessage(item, reminder, random = Math.random) {
-  const list = pool(item, reminder);
+export function buildMessage(item, reminder, random = Math.random, repeat = 0) {
+  const list = pool(item, reminder, repeat);
   const tpl = list[Math.floor(random() * list.length)] ?? list[0];
   const vars = { name: item.name ?? 'Routy', target: targetText(item), time: item.time || reminder?.time || '' };
   const fill = (s) => s.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? '').replace(/\s+/g, ' ').trim();

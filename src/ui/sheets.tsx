@@ -1,4 +1,5 @@
 import {
+  CalendarPlus,
   CalendarClock,
   Check,
   ChevronRight,
@@ -25,6 +26,7 @@ import { Field, Stepper, Tile } from './components';
 import { ITEM_ICONS } from './icons';
 import { COLORS, colorHex } from './palette';
 import { Sheet } from './Sheet';
+import { AddToCalendarSheet, canAddToCalendar } from './AddToCalendar';
 
 /* ----------------------- O que você quer criar? ---------------------- */
 
@@ -101,6 +103,7 @@ export function DaySheet({
 }
 
 function DaySheetBody({ item, entry, date, onClose }: { item: Item; entry?: Entry; date: DateKey; onClose: () => void }) {
+  const [calOpen, setCalOpen] = useState(false);
   const live = entry && !entry.deleted ? entry : undefined;
   const isTimer = item.evaluation === 'timer';
   const [value, setValue] = useState<number>(live ? (isTimer ? Math.round(live.value / 60) : live.value) : 0);
@@ -277,7 +280,13 @@ function DaySheetBody({ item, entry, date, onClose }: { item: Item; entry?: Entr
             <Eraser size={16} aria-hidden="true" /> Limpar dia
           </button>
         ) : null}
+        {canAddToCalendar(item) && (
+          <button type="button" className="chip" onClick={() => setCalOpen(true)}>
+            <CalendarPlus size={16} aria-hidden="true" /> Adicionar à agenda
+          </button>
+        )}
       </div>
+      <AddToCalendarSheet item={calOpen ? item : null} onClose={() => setCalOpen(false)} />
 
       <Field label="Nota do dia" icon={NotebookPen} htmlFor="entry-note">
         <textarea

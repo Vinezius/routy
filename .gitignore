@@ -10,3 +10,4 @@ firestore-debug.log*
 Thumbs.db
 functions/node_modules
 .claude/
+functions/.env.*

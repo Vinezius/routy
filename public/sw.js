@@ -1,5 +1,5 @@
 /* Routy service worker: cache offline + notificações (locais e push/FCM). */
-const VERSION = 'routy-v2';
+const VERSION = 'routy-v4';
 const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/icons/icon.svg', '/icons/icon-192.png'];
 
 self.addEventListener('install', (event) => {
@@ -31,16 +31,21 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+  // agenda (.ics), volta do login do Google e rotas reservadas do Firebase: sempre direto da rede
+  if (/^\/(agenda|calendar|__)\//.test(url.pathname)) return;
 
   // Navegação: rede primeiro, cai para o app em cache quando offline
   if (req.mode === 'navigate') {
+    // O app é sempre "/" (as telas usam #). Outras páginas (política, termos) ficam com cache próprio.
+    const isApp = url.pathname === '/' || url.pathname === '/index.html';
+    const key = isApp ? '/index.html' : url.pathname;
     event.respondWith(
       fetch(req)
         .then((res) => {
-          putInCache('/index.html', res);
+          if ((res.headers.get('content-type') || '').includes('text/html')) putInCache(key, res);
           return res;
         })
-        .catch(() => caches.match('/index.html').then((r) => r || caches.match('/'))),
+        .catch(() => caches.match(key).then((r) => r || caches.match('/index.html'))),
     );
     return;
   }

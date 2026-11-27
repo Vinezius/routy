@@ -26,6 +26,7 @@ import { useToday } from '../lib/useToday';
 import { DateStrip, MonthCalendar } from '../ui/calendar';
 import { Empty, Fab, Header, IconButton, ProgressRing } from '../ui/components';
 import { InstallCard } from '../ui/Install';
+import { GoogleEventsCard } from '../ui/GoogleEvents';
 import { ItemRow } from '../ui/ItemRow';
 import { DayNoteSheet, DaySheet, NewItemSheet } from '../ui/sheets';
 import { Sheet } from '../ui/Sheet';
@@ -166,16 +167,20 @@ export function TodayScreen({ openMenu }: { openMenu: () => void }) {
       <InstallCard />
 
       {items && items.length === 0 ? (
-        <Empty
-          icon={Sparkles}
-          title="Seu dia começa aqui"
-          text="Crie seu primeiro hábito, tarefa ou evento. Tudo fica salvo no seu aparelho."
-          action={
-            <button type="button" className="btn primary lg" onClick={() => setNewOpen(true)}>
-              <Plus size={20} aria-hidden="true" /> Criar agora
-            </button>
-          }
-        />
+        <>
+          <Empty
+            icon={Sparkles}
+            title="Seu dia começa aqui"
+            text="Crie seu primeiro hábito, tarefa ou evento. Tudo fica salvo no seu aparelho."
+            action={
+              <button type="button" className="btn primary lg" onClick={() => setNewOpen(true)}>
+                <Plus size={20} aria-hidden="true" /> Criar agora
+              </button>
+            }
+          />
+          {/* compromissos do Google aparecem mesmo sem nenhum item no Routy */}
+          <GoogleEventsCard date={date} weekStart={weekStart} />
+        </>
       ) : (
         <>
           {total > 0 && (
@@ -250,6 +255,8 @@ export function TodayScreen({ openMenu }: { openMenu: () => void }) {
           {total > 0 && visible.length === 0 && (
             <p className="center muted mt-16">Tudo feito por aqui. Itens concluídos estão ocultos.</p>
           )}
+
+          <GoogleEventsCard date={date} weekStart={weekStart} />
 
           <button type="button" className="card settings-row mt-16" onClick={() => setNoteOpen(true)} style={{ width: '100%' }}>
             <span className="tile sm" style={{ '--c': 'var(--warn)' } as CSSProperties} aria-hidden="true">

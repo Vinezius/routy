@@ -28,6 +28,12 @@ export interface CloudState {
   error: string | null;
   /** lembretes por push (app fechado) ativos neste aparelho */
   pushEnabled: boolean;
+  /** último erro ao ativar o push (mostrado na tela, não só num aviso passageiro) */
+  pushError: string | null;
+  /** conexão com o Google Agenda (opção 3) */
+  googleCalendar: { connected: boolean; email?: string | null; calendarId?: string; allCalendars?: boolean; error?: string | null } | null;
+  /** link secreto da assinatura ICS (opção 2) */
+  calendarFeedToken: string | null;
 }
 
 interface Persisted {
@@ -56,6 +62,9 @@ export const cloudStore = createStore<CloudState>({
   lastSyncAt: persisted.lastSyncAt,
   error: null,
   pushEnabled: !!persisted.pushToken,
+  pushError: null,
+  googleCalendar: null,
+  calendarFeedToken: null,
 });
 
 export const useCloud = () => useStore(cloudStore);
@@ -130,6 +139,7 @@ async function loadProfile(uid: string): Promise<Plan> {
   }
   const data = snap.data();
   if (data.tz !== tz) await setDoc(ref, { tz }, { merge: true }).catch(() => undefined);
+  patch({ googleCalendar: data.googleCalendar ?? null, calendarFeedToken: data.calendarFeedToken ?? null });
   return data.plan === 'premium' ? 'premium' : 'free';
 }
 
@@ -218,7 +228,7 @@ async function doSync() {
     const uid = st.user.uid;
 
     // 0) Mudou o fuso/horário de verão? Recalcula os horários dos lembretes na nuvem.
-    const tzKey = `${new Date().getTimezoneOffset()}|v1`;
+    const tzKey = `${new Date().getTimezoneOffset()}|v2`;
     if (persisted.tzKey !== tzKey) {
       await db.items.filter((i) => (i.reminders?.length ?? 0) > 0).modify({ dirty: 1 });
       persist({ tzKey });
@@ -278,14 +288,33 @@ async function doSync() {
   }
 }
 
-/* Sincroniza sozinho alguns segundos depois de cada alteração */
+/* Sincroniza logo depois de cada alteração */
 let timer: ReturnType<typeof setTimeout> | undefined;
-dataEvents.addEventListener('change', () => {
+let pendingChanges = false;
+const canAutoSync = () => {
   const st = cloudStore.get();
-  if (!st.user || st.plan !== 'premium' || !st.autoSync) return;
+  return !!st.user && st.plan === 'premium' && st.autoSync;
+};
+dataEvents.addEventListener('change', () => {
+  if (!canAutoSync()) return;
+  pendingChanges = true;
   clearTimeout(timer);
-  timer = setTimeout(() => void syncNow(), 4000);
+  timer = setTimeout(() => {
+    pendingChanges = false;
+    void syncNow();
+  }, 1500);
 });
+// No iPhone o app é congelado assim que sai da tela: envia na hora o que estiver pendente.
+const flush = () => {
+  if (!pendingChanges || !canAutoSync()) return;
+  clearTimeout(timer);
+  pendingChanges = false;
+  void syncNow();
+};
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') flush();
+});
+window.addEventListener('pagehide', flush);
 window.addEventListener('online', () => {
   const st = cloudStore.get();
   if (st.user && st.plan === 'premium' && st.autoSync) void syncNow();
@@ -298,13 +327,16 @@ window.addEventListener('online', () => {
  * os itens do minuto atual por esse campo, então ela lê só o necessário.
  */
 function reminderMinutesUtc(item: Record<string, unknown>): number[] {
-  const reminders = (item.reminders as { time: string }[] | undefined) ?? [];
+  const reminders = (item.reminders as { time: string; mode?: string }[] | undefined) ?? [];
   if (item.deleted || item.archived || !reminders.length) return [];
   const now = new Date();
-  const mins = reminders.map((r) => {
+  const mins = reminders.flatMap((r) => {
     const [h, m] = r.time.split(':').map(Number);
     const d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, m);
-    return d.getUTCHours() * 60 + d.getUTCMinutes();
+    const base = d.getUTCHours() * 60 + d.getUTCMinutes();
+    // alarme com o app fechado insiste mais 2 vezes (1 por minuto) — ver functions/lib.js
+    const repeats = r.mode === 'alarm' ? 3 : 1;
+    return Array.from({ length: repeats }, (_, k) => (base + k) % 1440);
   });
   return [...new Set(mins)];
 }
@@ -340,14 +372,41 @@ async function saveDevice(uid: string, token: string) {
  * Precisa ser chamado direto de um toque do usuário (exigência do iPhone para pedir permissão).
  */
 export async function enablePush(): Promise<void> {
+  patch({ pushError: null });
+  try {
+    await doEnablePush();
+  } catch (e) {
+    const msg = pushErrorMessage(e);
+    patch({ pushError: msg });
+    console.warn('[Routy] falha ao ativar push', e);
+    throw new Error(msg);
+  }
+}
+
+function pushErrorMessage(e: unknown): string {
+  const code = String((e as { code?: string })?.code ?? '');
+  const text = String((e as Error)?.message ?? e);
+  const ios = /iPad|iPhone|iPod/.test(navigator.userAgent);
+  if (code.includes('permission-blocked') || code.includes('permission-default') || /denied/i.test(text)) {
+    return ios
+      ? 'As notificações estão bloqueadas. No iPhone: Ajustes → Notificações → Routy → Permitir Notificações.'
+      : 'As notificações estão bloqueadas para este site. Libere nas configurações do navegador.';
+  }
+  if (code.includes('token-subscribe') || code.includes('failed-service-worker') || /push service/i.test(text)) {
+    return 'O serviço de push do aparelho recusou o cadastro. Feche o Routy por completo, abra de novo e tente outra vez.';
+  }
+  return text || 'Não foi possível ativar agora. Tente de novo.';
+}
+
+async function doEnablePush(): Promise<void> {
   const st = cloudStore.get();
   if (!st.user) throw new Error('Entre na sua conta primeiro.');
   if (st.plan !== 'premium') throw new Error('Os lembretes com o app fechado fazem parte do Premium.');
   if (!('Notification' in window)) {
     throw new Error('No iPhone, instale o Routy na Tela de Início e abra por lá para ativar.');
   }
-  const perm = await Notification.requestPermission();
-  if (perm !== 'granted') throw new Error('Permita as notificações para o Routy poder te lembrar. 🙂');
+  const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+  if (perm !== 'granted') throw new Error('denied');
   const token = await messagingToken();
   await saveDevice(st.user.uid, token);
   persist({ pushToken: token });
@@ -356,11 +415,64 @@ export async function enablePush(): Promise<void> {
   await syncNow();
 }
 
+export interface TimerPushEvent {
+  /** horário exato (ms) */
+  at: number;
+  title: string;
+  body: string;
+  alarm?: boolean;
+}
+
+/** Push do timer só existe para Premium com os lembretes da nuvem ativos neste aparelho. */
+export const canPushTimer = () => {
+  const st = cloudStore.get();
+  return !!st.user && st.plan === 'premium' && !!persisted.pushToken;
+};
+
+async function callTimerPush(payload: Record<string, unknown>) {
+  const { app } = await getFirebase();
+  const { getFunctions, httpsCallable } = await import('firebase/functions');
+  return httpsCallable(getFunctions(app, 'southamerica-east1'), 'timerPush')(payload);
+}
+
+/** Agenda na nuvem os avisos deste timer (chegam mesmo com o app fechado). */
+export async function scheduleTimerPush(runId: string, events: TimerPushEvent[]): Promise<boolean> {
+  if (!canPushTimer() || !events.length) return false;
+  try {
+    await callTimerPush({ action: 'schedule', runId, token: persisted.pushToken, events });
+    return true;
+  } catch (e) {
+    console.warn('[Routy] não foi possível agendar o aviso do timer', e);
+    return false;
+  }
+}
+
+export async function cancelTimerPush(runId: string): Promise<void> {
+  if (!cloudStore.get().user) return;
+  try {
+    await callTimerPush({ action: 'cancel', runId });
+  } catch (e) {
+    console.warn('[Routy] não foi possível cancelar o aviso do timer', e);
+  }
+}
+
+/** Pede à nuvem uma notificação de teste para os aparelhos desta conta. */
+export async function sendTestPush(): Promise<{ sent: number; devices: number }> {
+  if (!cloudStore.get().user) throw new Error('Entre na sua conta primeiro.');
+  const { app } = await getFirebase();
+  const { getFunctions, httpsCallable } = await import('firebase/functions');
+  const call = httpsCallable<unknown, { sent: number; devices: number }>(
+    getFunctions(app, 'southamerica-east1'),
+    'sendTestPush',
+  );
+  return (await call({})).data;
+}
+
 export async function disablePush(): Promise<void> {
   const st = cloudStore.get();
   const token = persisted.pushToken;
   persist({ pushToken: null });
-  patch({ pushEnabled: false });
+  patch({ pushEnabled: false, pushError: null });
   if (!token) return;
   try {
     const { app, db: fs } = await getFirebase();
@@ -390,3 +502,83 @@ async function refreshPushToken() {
     /* tenta de novo na próxima abertura */
   }
 }
+
+/* ------------------------------- Agendas ------------------------------- */
+
+async function callable<T>(name: string, data: Record<string, unknown> = {}): Promise<T> {
+  const { app } = await getFirebase();
+  const { getFunctions, httpsCallable } = await import('firebase/functions');
+  try {
+    return (await httpsCallable<Record<string, unknown>, T>(getFunctions(app, 'southamerica-east1'), name)(data)).data;
+  } catch (e) {
+    throw new Error((e as Error).message || 'Não foi possível falar com a nuvem agora.');
+  }
+}
+
+/** Endereço público (secreto) da agenda ICS deste usuário. */
+export const calendarFeedUrl = (token: string) => `https://routy-habitos.web.app/agenda/${token}.ics`;
+
+export async function createCalendarFeed(): Promise<string> {
+  const { token } = await callable<{ token: string }>('calendarFeed', { action: 'create' });
+  patch({ calendarFeedToken: token });
+  return token;
+}
+
+export async function revokeCalendarFeed(): Promise<void> {
+  await callable('calendarFeed', { action: 'revoke' });
+  patch({ calendarFeedToken: null });
+}
+
+/** Leva a pessoa ao consentimento do Google; ela volta em #/settings/calendar. */
+export async function connectGoogleCalendar(): Promise<void> {
+  await syncNow(); // os itens precisam estar na nuvem para irem ao Google
+  const { url } = await callable<{ url: string }>('googleCalendarConnect');
+  window.location.assign(url);
+}
+
+export async function disconnectGoogleCalendar(removeCalendar = true): Promise<void> {
+  await callable('googleCalendarDisconnect', { removeCalendar });
+  patch({ googleCalendar: null });
+  googleEventsCache.clear();
+}
+
+export interface GoogleEvent {
+  id: string;
+  title: string;
+  start: string;
+  end: string;
+  allDay: boolean;
+  location: string | null;
+  link: string | null;
+  /** nome da agenda (null = principal) */
+  calendar?: string | null;
+  color?: string | null;
+}
+
+const googleEventsCache = new Map<string, { at: number; events: GoogleEvent[] }>();
+
+/** Compromissos da agenda principal do Google num intervalo (com cache de 5 min). */
+export async function fetchGoogleEvents(fromKey: string, toKey: string, force = false): Promise<GoogleEvent[]> {
+  const key = `${fromKey}|${toKey}`;
+  const hit = googleEventsCache.get(key);
+  if (!force && hit && Date.now() - hit.at < 60_000) return hit.events;
+  const toIso = (k: string, end = false) => {
+    const [y, m, d] = k.split('-').map(Number);
+    return new Date(y, m - 1, d + (end ? 1 : 0)).toISOString();
+  };
+  const { events } = await callable<{ events: GoogleEvent[] }>('googleCalendarEvents', {
+    timeMin: toIso(fromKey),
+    timeMax: toIso(toKey, true),
+  });
+  googleEventsCache.set(key, { at: Date.now(), events });
+  return events;
+}
+
+// Ao voltar para o app (ex.: depois de autorizar no Google), atualiza o status da conta.
+let lastProfileRefresh = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible' || !cloudStore.get().user) return;
+  if (Date.now() - lastProfileRefresh < 30_000) return;
+  lastProfileRefresh = Date.now();
+  void refreshPlan();
+});
