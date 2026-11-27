@@ -13,6 +13,12 @@
   <a href="https://routy-habitos.web.app"><b>▶ Abrir o Routy</b></a>
 </p>
 
+> [!NOTE]
+> **Sobre este projeto:** o Routy foi feito como um **estudo das capacidades do Claude** (Anthropic) para criar um
+> app completo — do design e acessibilidade à infraestrutura na nuvem — a partir de conversas em linguagem natural.
+> Ele foi feito para **uso pessoal, meu e de amigos**: não é um produto comercial, não tem vínculo com o HabitNow
+> e o plano "Premium" é liberado manualmente, sem nenhuma cobrança.
+
 ---
 
 ## Funcionalidades
